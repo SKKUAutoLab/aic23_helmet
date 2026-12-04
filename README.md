@@ -1,181 +1,234 @@
-# AI City Challenge 2023 - Track 5
-## Team ID 33
+<div align="center">
 
-## Automation Lab, Sungkyunkwan University
+# Robust Automatic Motorcycle Helmet Violation Detection
+
+**🥇 1st Place Solution — 2023 AI City Challenge, Track 5**
+
+*Team 33 · Automation Lab, Sungkyunkwan University*
+
+[![Paper](https://img.shields.io/badge/Paper-CVPRW%202023-blue)](https://ieeexplore.ieee.org/document/10208752/)
+[![Challenge](https://img.shields.io/badge/AI%20City%20Challenge-Track%205-green)](https://www.aicitychallenge.org/2023-data-and-evaluation/)
+[![Docker](https://img.shields.io/badge/Docker-supersugar%2Fskku__automation__lab__aic23__track__5-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/supersugar/skku_automation_lab_aic23_track_5)
+
+</div>
 
 ---
 
-# Final result
+## Overview
 
-We got the first rank in 2023 AI City Challenge - Track 5
+This repository contains the official implementation of our first-place solution to
+[Track 5 of the 2023 AI City Challenge](https://www.aicitychallenge.org/2023-data-and-evaluation/),
+which asks teams to detect motorcyclists who are not wearing helmets in traffic-camera video.
+For each motorcycle, the system finds the driver and up to two passengers and classifies whether
+each one is wearing a helmet.
 
-![2023 AI City Challenge - Track 5](data/aic23_track5_final_rank.png "2023 AI City Challenge - Track 5")
+The pipeline has five stages:
 
-# A. Run from Docker
+1. **Frame extraction**: decode the input videos into individual frames.
+2. **Detection**: a YOLOv8x6 detector (1280 px input) finds motorcycles in each frame.
+3. **Identification**: an ensemble of five YOLOv8x6 models (320–576 px inputs) runs on each
+   motorcycle crop and classifies the riders into 7 classes: `motorbike`, `DHelmet`,
+   `DNoHelmet`, `P1Helmet`, `P1NoHelmet`, `P2Helmet` and `P2NoHelmet`.
+4. **Heuristic post-processing**: rule-based filtering cleans up and reconciles the
+   identification results.
+5. **Result writing**: the system writes the final predictions in the challenge submission format.
 
----
+## Results
 
-##### a. Data download
+Our method ranked **1st** in Track 5 of the 2023 AI City Challenge.
 
-Go to the website of AI-City Challenge to get the dataset.
+<p align="center">
+  <img src="data/aic23_track5_final_rank.png" alt="2023 AI City Challenge Track 5 final leaderboard" width="80%">
+</p>
 
-- https://www.aicitychallenge.org/2023-data-and-evaluation/
+## Table of Contents
 
-Download dataset to the folder **<folder_test_dataset>**
+- [Overview](#overview)
+- [Results](#results)
+- [Repository Structure](#repository-structure)
+- [Quick Start with Docker](#quick-start-with-docker)
+- [Running from Source](#running-from-source)
+- [Training Datasets](#training-datasets)
+- [Citation](#citation)
+- [Acknowledgements](#acknowledgements)
 
-The dataset folder structure should be as following:
+## Repository Structure
 
 ```
-<folder_test_dataset>
-│   ├── videos
-│   │   ├── 001
-│   │   ├── 002
-...
+aic23_helmet/
+├── configs/                 # Pipeline configs and class-label definitions
+├── data/                    # Input videos and outputs (mounted as a volume in Docker)
+├── models_zoo/              # Pretrained weights (download separately, see below)
+├── script/                  # Entry-point shell scripts
+│   ├── run_track_5_s2_docker.sh
+│   ├── run_build_docker.sh
+│   └── run_docker.sh
+├── src/
+│   ├── cameras/             # Pipeline orchestration
+│   ├── core/                # Shared I/O, data structures and utilities
+│   ├── detectors/           # YOLOv8 detector wrappers (bundled Ultralytics)
+│   ├── utils/               # Frame extraction and result visualization
+│   └── main_s2.py           # Main entry point
+├── Dockerfile
+└── requirements.txt
 ```
 
-##### b. Load Docker
+## Quick Start with Docker
 
-Change the **<folder_test_dataset>** with your path and run:
+The easiest way to reproduce our results is to use the prebuilt Docker image, which includes
+the pretrained weights.
 
-```shell
-docker run  \
-    --ipc=host  \
-    --gpus all   \
-    -v <folder_test_dataset>:/usr/src/aic23-track_5/data   \
+**Prerequisites:** [Docker](https://docs.docker.com/get-docker/) and the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html)
+for GPU support.
+
+### 1. Download the dataset
+
+Download the Track 5 test set from the
+[AI City Challenge website](https://www.aicitychallenge.org/2023-data-and-evaluation/) and arrange it as follows:
+
+```
+<path_to_dataset>/
+└── videos/
+    ├── 001.mp4
+    ├── 002.mp4
+    └── ...
+```
+
+### 2. Start the container
+
+Replace `<path_to_dataset>` with the absolute path to your dataset directory:
+
+```bash
+docker run \
+    --ipc=host \
+    --gpus all \
+    -v <path_to_dataset>:/usr/src/aic23-track_5/data \
     -it supersugar/skku_automation_lab_aic23_track_5:latest
 ```
 
-##### c. Run inference
+### 3. Run inference
 
-And the running script to get the result
+From inside the container, run:
 
-```shell
-bash script/run_track_5_s2_docker.sh 
+```bash
+bash script/run_track_5_s2_docker.sh
 ```
 
-##### d. Get the result
-After more than 2-3 hours, we get the result:
+### 4. Collect the results
+
+The full pipeline takes about 2–3 hours, depending on your hardware. The submission file is written to:
+
 ```
-<folder_test_dataset>/outputs_s2_v8_det_v8_iden/final_result_s2.txt
+<path_to_dataset>/outputs_s2_v8_det_v8_iden/final_result_s2.txt
 ```
 
----
+The script also writes visualizations of the intermediate and final detections to
+`dets_crop_pkl_debug/` and `dets_final_debug/` in the same output directory.
 
-# B. Run from source
+> **Tip:** To build the image locally instead of pulling it, run `bash script/run_build_docker.sh`.
 
----
+## Running from Source
 
-#### I. Installation
+### 1. Set up the environment
 
-1. Download & install Miniconda or Anaconda from https://docs.conda.io/projects/conda/en/latest/user-guide/install/linux.html
+Install [Miniconda](https://docs.conda.io/projects/conda/en/latest/user-guide/install/linux.html)
+or Anaconda, then create and activate the environment:
 
-
-2. Open new Terminal, create new conda environment named **aic23_track_5** and activate it with following commands:
-
-```shell
+```bash
 conda create --name aic23_track_5 python=3.10
-
 conda activate aic23_track_5
-
 pip install -r requirements.txt
 ```
 
----
+### 2. Prepare the data
 
-
-#### II. Data preparation
-
-##### a. Data download
-
-Go to the website of AI-City Challenge to get the dataset.
-
-- https://www.aicitychallenge.org/2023-data-and-evaluation/
-
-##### b. Video data import
-
-Add video files to **Edge-TSS/src/aic23/track_5/data/**.
-   
-The program folder structure should be as following:
+Download the dataset from the
+[AI City Challenge website](https://www.aicitychallenge.org/2023-data-and-evaluation/) and put
+the videos in `data/videos/`:
 
 ```
-Edge-TSS
-├── src
-│   ├──aic23
-│   │   ├── track_5
-│   │   │   └── data
-│   │   │       └── videos
-│   │   │  
-...
+aic23_helmet/
+└── data/
+    └── videos/
+        ├── 001.mp4
+        └── ...
 ```
 
----
+### 3. Download the pretrained weights
 
-#### III. Reference
+Download the weights from our
+[model release](https://o365skku-my.sharepoint.com/:f:/g/personal/duongtran_o365_skku_edu/Eo2nfe_g62VNocpi_6mOIjsBFPbXaDiVat1C7vaJ6HLJ_g?e=e5tjcB)
+and put them in `models_zoo/`:
 
-##### a. Download weight 
-
-Download weight from [Release](https://o365skku-my.sharepoint.com/:f:/g/personal/duongtran_o365_skku_edu/Eo2nfe_g62VNocpi_6mOIjsBFPbXaDiVat1C7vaJ6HLJ_g?e=e5tjcB) then put it into **Edge-TSS/src/aic23/track_5/models_zoo**.
-
-The folder structure should be as following:
 ```
-Edge-TSS
-├── src
-│   ├──aic23
-│   │   ├── track_5
-│   │   │   ├── models_zoo
-│   │   │   │   └──yolov8
-│   │   │   │       ├── yolov8x6_1280_1cls_track_5_filtered_helmet
-│   │   │   │       ├── yolov8x6_320_7cls_crop_both_v2
-│   │   │   │       ├── yolov8x6_384_7cls_crop_both_v1
-│   │   │   │       ├── yolov8x6_448_7cls_crop_both_v1
-│   │   │   │       ├── yolov8x6_512_7cls_crop_both_v1
-│   │   │   │       └── yolov8x6_576_7cls_crop_both_v1
+aic23_helmet/
+└── models_zoo/
+    └── yolov8/
+        ├── yolov8x6_1280_1cls_track_5_filtered_helmet/   # Detector
+        ├── yolov8x6_320_7cls_crop_both_v2/               # Identifier ensemble
+        ├── yolov8x6_384_7cls_crop_both_v1/
+        ├── yolov8x6_448_7cls_crop_both_v1/
+        ├── yolov8x6_512_7cls_crop_both_v1/
+        └── yolov8x6_576_7cls_crop_both_v1/
 ```
 
-##### b. Run inference
+The exact checkpoint paths are listed in
+[configs/solution_2_v8_det_v8_iden_image.yaml](configs/solution_2_v8_det_v8_iden_image.yaml).
 
-And the running script to get the result
+### 4. Run inference
 
-```shell
-cd Edge-TSS/src/aic23/track_5/
+The inference script uses the Docker data path by default. Before you run it locally, open
+[script/run_track_5_s2_docker.sh](script/run_track_5_s2_docker.sh) and change `DIR_DATA` to point
+to your local `data/` directory:
 
-bash script/run_track_5_s2_docker.sh 
+```bash
+export DIR_DATA="$DIR_TSS/data"
 ```
 
-##### c. Get the result
-After more than 2-3 hours, we get the result:
+Then run the script from the repository root, because the weight paths in the config are relative to it:
+
+```bash
+bash script/run_track_5_s2_docker.sh
 ```
-Edge-TSS/src/aic23/track_5/data/outputs_s2_v8_det_v8_iden/final_result_s2.txt
+
+### 5. Collect the results
+
+The submission file is written to:
+
+```
+data/outputs_s2_v8_det_v8_iden/final_result_s2.txt
 ```
 
----
+## Training Datasets
 
-# C. Training Dataset
+The datasets we used to train each stage are available here:
 
----
+| Component  | Description                                   | Download |
+|------------|-----------------------------------------------|----------|
+| Detector   | Full-frame motorcycle detection (1 class)     | [Link](https://o365skku-my.sharepoint.com/:f:/g/personal/duongtran_o365_skku_edu/Eo2nfe_g62VNocpi_6mOIjsBFPbXaDiVat1C7vaJ6HLJ_g?e=e5tjcB) |
+| Identifier | Motorcycle-crop rider and helmet classification (7 classes) | [Link](https://o365skku-my.sharepoint.com/:f:/g/personal/duongtran_o365_skku_edu/Eo2nfe_g62VNocpi_6mOIjsBFPbXaDiVat1C7vaJ6HLJ_g?e=e5tjcB) |
 
-##### a. Dataset for the Detector
+## Citation
 
-Download dataset for Detector from [link](https://o365skku-my.sharepoint.com/:f:/g/personal/duongtran_o365_skku_edu/Eo2nfe_g62VNocpi_6mOIjsBFPbXaDiVat1C7vaJ6HLJ_g?e=e5tjcB).
-
-##### b. Dataset for the Identifier
-
-Download dataset for Identifier from [link](https://o365skku-my.sharepoint.com/:f:/g/personal/duongtran_o365_skku_edu/Eo2nfe_g62VNocpi_6mOIjsBFPbXaDiVat1C7vaJ6HLJ_g?e=e5tjcB).
-
-# D. Citation
+If you find this work useful in your research, please cite our paper:
 
 ```bibtex
 @inproceedings{tran_robust_2023,
-	title = {Robust Automatic Motorcycle Helmet Violation Detection for an Intelligent Transportation System},
-	copyright = {https://doi.org/10.15223/policy-029},
-	isbn = {979-8-3503-0249-3},
-	url = {https://ieeexplore.ieee.org/document/10208752/},
-	doi = {10.1109/CVPRW59228.2023.00563},
-	booktitle = {2023 IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)},
-	publisher = {IEEE},
-	author = {Tran, Duong Nguyen-Ngoc and Hoang Pham, Long and Jeon, Hyung-Joon and Nguyen, Huy-Hung and Jeon, Hyung-Min and Tran, Tai Huu-Phuong and Jeon, Jae Wook},
-	month = jun,
-	year = {2023},
-	pages = {5341--5349},
+  title     = {Robust Automatic Motorcycle Helmet Violation Detection for an Intelligent Transportation System},
+  author    = {Tran, Duong Nguyen-Ngoc and Hoang Pham, Long and Jeon, Hyung-Joon and Nguyen, Huy-Hung and Jeon, Hyung-Min and Tran, Tai Huu-Phuong and Jeon, Jae Wook},
+  booktitle = {2023 IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)},
+  publisher = {IEEE},
+  year      = {2023},
+  month     = jun,
+  pages     = {5341--5349},
+  doi       = {10.1109/CVPRW59228.2023.00563},
+  isbn      = {979-8-3503-0249-3},
+  url       = {https://ieeexplore.ieee.org/document/10208752/}
 }
 ```
+
+## Acknowledgements
+
+- [AI City Challenge](https://www.aicitychallenge.org/) organizers, for the dataset and benchmark.
+- [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), which our detector and identifier models are built on.
